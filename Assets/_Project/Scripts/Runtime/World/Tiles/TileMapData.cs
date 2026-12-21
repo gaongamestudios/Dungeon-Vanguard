@@ -67,6 +67,13 @@ namespace DungeonVanguard.World.Tiles
 
             tiles[local] = (byte)type;
             MarkDirty(chunk);
+
+            // 듀얼 그리드: 화면 칸은 반 칸 밀려 있어서, 청크 오른쪽/위쪽 끝 타일은 옆 청크가 그리는 칸에도 걸친다.
+            bool right = (tile.x & TileGrid.ChunkMask) == TileGrid.ChunkMask;
+            bool up = (tile.y & TileGrid.ChunkMask) == TileGrid.ChunkMask;
+            if (right) MarkDirtyIfInBounds(chunk + new Vector2Int(1, 0));
+            if (up) MarkDirtyIfInBounds(chunk + new Vector2Int(0, 1));
+            if (right && up) MarkDirtyIfInBounds(chunk + new Vector2Int(1, 1));
             return true;
         }
 
@@ -85,6 +92,11 @@ namespace DungeonVanguard.World.Tiles
             if (dirty[index]) return;
             dirty[index] = true;
             ChunkChanged?.Invoke(chunk);
+        }
+
+        private void MarkDirtyIfInBounds(Vector2Int chunk)
+        {
+            if (ChunkInBounds(chunk)) MarkDirty(chunk);
         }
 
         public bool IsDirty(Vector2Int chunk) => dirty[ChunkIndex(chunk)];

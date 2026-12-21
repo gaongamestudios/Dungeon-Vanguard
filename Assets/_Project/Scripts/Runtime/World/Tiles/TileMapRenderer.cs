@@ -12,8 +12,11 @@ namespace DungeonVanguard.World.Tiles
     [DisallowMultipleComponent]
     public sealed class TileMapRenderer : MonoBehaviour
     {
-        [Tooltip("타일 그림 (TileType 순서, 32x32, Read/Write 켜기). 비어 있으면 임시 그림을 쓴다.")]
-        [SerializeField] private Texture2D[] tileTextures = new Texture2D[TileTypeInfo.Count];
+        [Tooltip("지형별 듀얼 그리드 시트 (TileType 순서, 256x256 = 64px 4x4칸, Read/Write 켜기). 비어 있으면 임시 그림.")]
+        [SerializeField] private Texture2D[] dualGridSheets = new Texture2D[TileTypeInfo.Count];
+
+        [Tooltip("지형별 꽉 찬 칸 바리에이션 줄 (TileType 순서, 세로 64px, 가로 64px x 1~8장, Read/Write 켜기). 비어 있으면 임시 그림.")]
+        [SerializeField] private Texture2D[] variationSheets = new Texture2D[TileTypeInfo.Count];
 
         [Tooltip("비워 두면 렌더 파이프라인에 맞는 기본 셰이더로 자동 생성한다.")]
         [SerializeField] private Material materialOverride;
@@ -41,7 +44,7 @@ namespace DungeonVanguard.World.Tiles
                 {
                     var chunk = new Vector2Int(x, y);
                     CreateChunkObject(chunk);
-                    builder.Build(chunkMeshes[chunk], map.GetChunkTiles(chunk), atlas);
+                    builder.Build(chunkMeshes[chunk], map, chunk, atlas);
                     map.ClearDirty(chunk);
                 }
             }
@@ -70,7 +73,7 @@ namespace DungeonVanguard.World.Tiles
             {
                 Vector2Int chunk = pending.Dequeue();
                 if (!map.IsDirty(chunk)) continue;
-                builder.Build(chunkMeshes[chunk], map.GetChunkTiles(chunk), atlas);
+                builder.Build(chunkMeshes[chunk], map, chunk, atlas);
                 map.ClearDirty(chunk);
             }
         }
@@ -78,7 +81,7 @@ namespace DungeonVanguard.World.Tiles
         private void EnsureResources()
         {
             if (atlas == null)
-                atlas = TileAtlas.Build(tileTextures, 0);
+                atlas = TileAtlas.Build(dualGridSheets, variationSheets, 0);
 
             if (material == null)
             {
@@ -89,13 +92,12 @@ namespace DungeonVanguard.World.Tiles
 
         private static Material CreateDefaultMaterial()
         {
-            // URP(2D/3D), 빌트인 순서로 찾는다. 빌드에 포함하려면 materialOverride 에 머티리얼을 넣어 두는 것이 안전하다.
+            // 듀얼 그리드는 겹쳐 그리므로 알파 블렌딩되는 스프라이트 셰이더를 쓴다. URP 2D, 빌트인 순서. 빌드에 포함하려면 materialOverride 에 머티리얼을 넣어 두는 것이 안전하다.
             string[] candidates =
             {
                 "Universal Render Pipeline/2D/Sprite-Unlit-Default",
-                "Universal Render Pipeline/Unlit",
                 "Sprites/Default",
-                "Unlit/Texture",
+                "Unlit/Transparent",
             };
             foreach (string name in candidates)
             {
